@@ -7,6 +7,7 @@ use unityfs::assets::AssetManager;
 use unityfs::classes::TryFromUnityValue;
 use unityfs::classes::mesh::Mesh;
 use unityfs::value::UnityValue;
+mod swizzle;
 #[derive(Parser, Debug)]
 #[command(author, version, about, long_about = None)]
 struct Args {
@@ -956,7 +957,15 @@ fn extract_bundle_file(file_path: &Path, base_output_dir: &Path, filter: &Extrac
                 pb.set_message(format!("{}: {}", t_name, m_name));
                 let success = match class_id {
                     28 => {
-                        extract_texture2d(&unity_value, &bundle_output_dir, &asset_manager, filter.by_file || filter.live2d, pb)
+                        let target_platform = asset_manager.files.get(*asset_name).map_or(0, |sf| sf.target_platform);
+                        extract_texture2d(
+                            &unity_value,
+                            &bundle_output_dir,
+                            &asset_manager,
+                            target_platform,
+                            filter.by_file || filter.live2d,
+                            pb,
+                        )
                     }
                     49 => {
                         extract_text_asset(&unity_value, &bundle_output_dir, filter.by_file || filter.live2d, pb)
@@ -1181,6 +1190,7 @@ fn extract_texture2d(
     val: &UnityValue,
     output_dir: &Path,
     asset_manager: &AssetManager,
+    target_platform: i32,
     by_file: bool,
     pb: &indicatif::ProgressBar,
 ) -> bool {
@@ -1245,6 +1255,29 @@ fn extract_texture2d(
     }
     if image_data.is_empty() {
         return false;
+    }
+    let platform_blob: Vec<u8> = match val.get("m_PlatformBlob") {
+        Some(UnityValue::Array(arr)) => arr
+            .iter()
+            .filter_map(|v| match v {
+                UnityValue::UInt8(b) => Some(*b),
+                _ => None,
+            })
+            .collect(),
+        Some(UnityValue::Bytes(b)) => b.clone(),
+        _ => Vec::new(),
+    };
+    let layout = swizzle::TextureLayout {
+        width,
+        height,
+        format,
+        data: &image_data,
+        platform_blob: &platform_blob,
+    };
+    match swizzle::unswizzle(target_platform, &layout) {
+        Ok(Some(unswizzled)) => image_data = unswizzled,
+        Ok(None) => {}
+        Err(e) => pb.println(format!("    Warning: {}: {}", name, e)),
     }
     if let Some(rgba_data) = decompress_texture(width, height, format, &image_data) {
         let safe_name = name.replace(|c: char| !c.is_alphanumeric() && c != '_' && c != '-', "");
