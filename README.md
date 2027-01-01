@@ -1,86 +1,52 @@
 # unityfs-cli
 
-A CLI tool to extract assets and dump metadata from Unity asset bundles.
+A CLI tool to export Unity assets. It uses the same export code as [unspiv](https://github.com/lmmtrr/unspiv), so the output matches the app's **Export All Shown Items**.
 
-## Features
+## Output
 
-- **Asset Extraction**:
-  - `AudioClip` -> `.ogg` / `.wav` / `.mp3` / etc.
-  - `Mesh` -> `.obj`
-  - `Shader` -> `.shader`
-  - `TextAsset` -> `.txt`
-  - `Texture2D` -> `.png`
-  - `VideoClip` -> `.mp4` / etc.
-- **Metadata Extraction (`--metadata` / `-m`)**:
-  - Dumps structural JSON data for `GameObject`, `Transform`, `Material`, `MonoBehaviour`, and `AnimationClip` types.
-- **Live2D Reconstruction (`--live2d` / `-l`)**:
-  - Reconstructs and merges Live2D model assets (`.moc3`, textures, physics, expressions, motions) into dedicated model folders.
+Give it a file or a folder. Files that depend on each other are found automatically, so pass the whole folder when a model is split across several bundles.
+
+| Folder                            | Contents                                                                                       |
+| --------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `live2d`, `spine`                 | One folder per model, ready to open                                                            |
+| `model3d`                         | One GLB per 3D model, with its textures inside. Animations are not included.                   |
+| `ugui`                            | Sprites of Unity UI layouts                                                                    |
+| `image`, `sprite`                 | PNG (or EXR for HDR textures with `--hdr`). Textures used by 3D models are only in the GLB.     |
+| `audio`, `video`, `text`, `shader` and others | Other assets, grouped by kind                                                      |
+
+When a folder contains 3D characters, other 3D models such as props and backgrounds are skipped, as in unspiv.
 
 ## Usage
 
-### Basic Extraction
-
 ```bash
-unityfs-cli <PATH_TO_BUNDLE>
+unityfs-cli <PATH>...
 ```
 
-### Command-line Options
+Run it without a path to start the interactive mode, where you can drag and drop files or folders onto the terminal.
 
-- `-o`, `--output <DIR>`: Specifies the output root directory (Default: `./out`).
-- `-n`, `--name <NAME>`: Filters assets to extract by name (case-insensitive substring match).
-- `-t`, `--type <TYPE>`: Filters assets to extract by type (case-insensitive substring match, e.g., `texture2d`, `audioclip`).
-- `-b`, `--by-file`: Extracts assets directly into subdirectories named after each bundle file, without creating separate asset class subfolders (e.g., `out/bundle_name/file.png` instead of `out/Texture2D/file.png`).
-- `-m`, `--metadata`: Enables JSON metadata dump for GameObjects, Transforms, Materials, MonoBehaviours, and AnimationClips.
-- `-l`, `--live2d`: Reconstructs and merges Live2D models from extracted assets.
+| Option                  | Description                                                                                                  |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `-o`, `--output <DIR>`  | Output folder (default: `./out`)                                                                             |
+| `-n`, `--name <NAME>`   | Export only items whose name contains this text                                                              |
+| `-t`, `--type <TYPE>`   | Export only items whose kind or Unity class contains this text, such as `live2d`, `image`, or `texture2d`    |
+| `--hdr`                 | Save HDR textures as EXR                                                                                     |
+| `--no-maps`             | Leave normal, occlusion, emission, and metallic maps out of GLB files                                        |
+| `-m`, `--metadata`      | Also dump GameObjects, Transforms, Materials, MonoBehaviours, and AnimationClips as JSON into `metadata`      |
+| `-b`, `--by-file`       | Extract every asset of each bundle into a folder named after it, without assembling models                   |
 
 ### Examples
 
 ```bash
-# Extract only Texture2D files containing "character" in their name:
-unityfs-cli -t texture2d -n character path/to/bundle.ab
+# Export everything in a folder:
+unityfs-cli path/to/folder
 
-# Extract assets into subdirectories named after the bundle file (without type subfolders):
-unityfs-cli -b path/to/bundle.ab
+# Export only Live2D models:
+unityfs-cli -t live2d path/to/folder
+
+# Export only images with "character" in their name:
+unityfs-cli -t image -n character path/to/folder
 ```
-
-### Interactive Mode
-
-Launch the interactive terminal window by running the CLI without passing any input paths:
-
-```bash
-unityfs-cli
-```
-
-Drag and drop your file or folder directly into the terminal window and press `Enter` to extract. Type `q` or `exit` to close the interactive session.
-
-## Building the CLI
-
-### Standard Build
-
-```bash
-# Debug build (faster compilation)
-cargo build
-
-# Release build (highly optimized)
-cargo build --release
-```
-
-### SIMD Hardware Acceleration Build (Highly Recommended)
-
-To maximize decompression and extraction performance, it is recommended to compile the binary with native target CPU instruction sets enabled (e.g., AVX2 or NEON):
-
-- **Windows (PowerShell):**
-
-  ```powershell
-  $env:RUSTFLAGS="-C target-cpu=native"
-  cargo build --release
-  ```
-
-- **Linux / macOS (Bash):**
-  ```bash
-  RUSTFLAGS="-C target-cpu=native" cargo build --release
-  ```
 
 ## License
 
-[MIT License](https://github.com/lmmtrr/unityfs-cli/blob/main/LICENSE)
+[MIT License](LICENSE)
